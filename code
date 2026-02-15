@@ -1,0 +1,134 @@
+/*
+ * COMPONENT TEST CODE - ARIES V3 COMPATIBLE
+ * (Wire / RTC removed because ARIES core has no linked Wire library)
+ */
+
+#include <SPI.h>
+#include <MFRC522.h>
+
+SPIClass SPI(0);
+
+// ================= PINS =================
+#define RFID_SS         28
+#define MATRIX_DIN      11
+#define MATRIX_CLK      10
+#define MATRIX_CS       27
+#define RELAY_PIN       6
+#define BUZZER_PIN      12
+
+MFRC522 rfid(RFID_SS, 255);
+
+// ================= MATRIX =================
+void matrixWrite(byte addr, byte data) {
+  digitalWrite(MATRIX_CS, LOW);
+  shiftOut(MATRIX_DIN, MATRIX_CLK, MSBFIRST, addr);
+  shiftOut(MATRIX_DIN, MATRIX_CLK, MSBFIRST, data);
+  digitalWrite(MATRIX_CS, HIGH);
+}
+
+void matrixInit() {
+  pinMode(MATRIX_DIN, OUTPUT);
+  pinMode(MATRIX_CLK, OUTPUT);
+  pinMode(MATRIX_CS, OUTPUT);
+
+  matrixWrite(0x09, 0x00);
+  matrixWrite(0x0A, 0x08);
+  matrixWrite(0x0B, 0x07);
+  matrixWrite(0x0C, 0x01);
+  matrixWrite(0x0F, 0x00);
+
+  for(int i=1;i<=8;i++) matrixWrite(i,0);
+}
+
+const byte TICK[8]  = {0x00,0x01,0x03,0x06,0x6C,0x78,0x30,0x00};
+const byte CROSS[8] = {0x00,0x63,0x36,0x1C,0x1C,0x36,0x63,0x00};
+
+void matrixShow(const byte p[8]) {
+  for(int i=0;i<8;i++) matrixWrite(i+1,p[i]);
+}
+
+// ================= SETUP =================
+void setup() {
+
+  Serial.begin(115200);
+  delay(2000);
+
+  pinMode(RELAY_PIN, OUTPUT);
+  pinMode(BUZZER_PIN, OUTPUT);
+
+  Serial.println("\nCOMPONENT TEST PROGRAM\n");
+
+  // ===== RFID TEST =====
+  Serial.println("TEST 1: RFID RC522");
+  SPI.begin();
+  rfid.PCD_Init();
+
+  byte v = rfid.PCD_ReadRegister(rfid.VersionReg);
+
+  if (v == 0x00 || v == 0xFF) {
+    Serial.println("RFID FAILED - Check wiring");
+  } else {
+    Serial.print("RFID OK, Version: 0x");
+    Serial.println(v, HEX);
+  }
+
+  // ===== MATRIX TEST =====
+  Serial.println("\nTEST 2: LED Matrix");
+  matrixInit();
+
+  Serial.println("Showing TICK...");
+  matrixShow(TICK);
+  delay(2000);
+
+  Serial.println("Showing CROSS...");
+  matrixShow(CROSS);
+  delay(2000);
+
+  // ===== BUZZER TEST =====
+  Serial.println("\nTEST 3: Buzzer");
+  digitalWrite(BUZZER_PIN, HIGH);
+  delay(200);
+  digitalWrite(BUZZER_PIN, LOW);
+
+  // ===== RELAY TEST =====
+  Serial.println("\nTEST 4: Relay");
+  digitalWrite(RELAY_PIN, HIGH);
+  delay(500);
+  digitalWrite(RELAY_PIN, LOW);
+
+  Serial.println("\nAll tests complete.");
+  Serial.println("Tap RFID card...");
+}
+
+// ================= LOOP =================
+void loop() {
+
+  if (rfid.PICC_IsNewCardPresent() &&
+      rfid.PICC_ReadCardSerial()) {
+
+    Serial.print("Card UID: ");
+
+    for (byte i=0;i<rfid.uid.size;i++) {
+      if(rfid.uid.uidByte[i]<0x10) Serial.print("0");
+      Serial.print(rfid.uid.uidByte[i],HEX);
+      Serial.print(" ");
+    }
+
+    Serial.println();
+
+    matrixShow(TICK);
+
+    digitalWrite(BUZZER_PIN,HIGH);
+    delay(100);
+    digitalWrite(BUZZER_PIN,LOW);
+
+    digitalWrite(RELAY_PIN,HIGH);
+    delay(2000);
+    digitalWrite(RELAY_PIN,LOW);
+
+    rfid.PICC_HaltA();
+    rfid.PCD_StopCrypto1();
+  }
+
+  delay(100);
+}
